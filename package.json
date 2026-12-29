@@ -1,0 +1,38 @@
+{
+  "name": "mineid-dlc-sdk",
+  "version": "1.1.1",
+  "description": "JavaScript SDK untuk MineID DLC API (Node.js & Browser).",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./browser": {
+      "types": "./types/browser.d.ts",
+      "default": "./src/browser.js"
+    }
+  },
+  "files": [
+    "src",
+    "types",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  },
+  "peerDependencies": {
+    "jszip": "^3.10.1"
+  },
+  "peerDependenciesMeta": {
+    "jszip": {
+      "optional": true
+    }
+  },
+  "license": "MIT"
+}
