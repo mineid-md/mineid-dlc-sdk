@@ -1,20 +1,10 @@
-/**
- * Dekriptor DLC Minecraft Bedrock (Node.js).
- * Menggunakan modul bawaan Node.js `crypto` (AES-256-CFB8 split) + `adm-zip`.
- */
-
 import crypto from 'node:crypto';
 import AdmZip from 'adm-zip';
 
-const CONTENTS_JSON_SKIP_BYTES = 256; // 16 + 240
+const CONTENTS_JSON_SKIP_BYTES = 256;
 const DB_HEADER_MAGIC = 0x9bcfb9fc;
 const LEVELDB_TABLE_MAGIC = Buffer.from([0x57, 0xfb, 0x80, 0x8b, 0x24, 0x75, 0x47, 0xdb]);
 
-/**
- * Dekripsi split AES-256-CFB8:
- * - 16 byte pertama didekripsi dengan IV = key[0..16]
- * - sisa byte didekripsi dengan IV = key[16..32]
- */
 export function decryptSplitCfb8(encrypted, keyString) {
   const buf = Buffer.isBuffer(encrypted) ? encrypted : Buffer.from(encrypted);
   const key = Buffer.from(String(keyString || ''), 'utf8');
@@ -126,7 +116,6 @@ function decryptDbBuffer(relName, data, candidateKeys) {
       const plain = decryptSplitCfb8(payload, key);
       if (isValidDbPlain(base, plain)) return plain;
     } catch {
-      // coba key berikutnya
     }
   }
   return data;
@@ -160,15 +149,11 @@ function tryDecryptContentsJson(rawContents, candidateKeys) {
         return { parsed, key };
       }
     } catch {
-      // coba key berikutnya
     }
   }
   return null;
 }
 
-/**
- * Dekripsi 1 buffer arsip terenkripsi menjadi Buffer `.mcpack` / `.mcworld` / `.mcaddon`.
- */
 export function decryptArchiveBuffer(zipBuffer, { title = 'MineID_DLC', packType = 'DLC', keys = [], defaultSkinKey = '' } = {}) {
   const inZip = new AdmZip(Buffer.isBuffer(zipBuffer) ? zipBuffer : Buffer.from(zipBuffer));
   const outZip = new AdmZip();
@@ -191,7 +176,6 @@ export function decryptArchiveBuffer(zipBuffer, { title = 'MineID_DLC', packType
         if (mod?.type) moduleTypes.add(String(mod.type).toLowerCase());
       }
     } catch {
-      // abaikan manifest tidak valid
     }
   }
 

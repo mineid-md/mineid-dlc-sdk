@@ -1,7 +1,3 @@
-/**
- * Helper format ringan untuk tampilan metadata DLC.
- */
-
 export function formatPrice(coins) {
   const n = Number(coins);
   if (!Number.isFinite(n) || n <= 0) return 'Gratis';

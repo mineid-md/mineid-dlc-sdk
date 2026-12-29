@@ -1,9 +1,3 @@
-/**
- * mineid-dlc-sdk (Node.js)
- *
- * Client & helper unduhan untuk MineID DLC API.
- */
-
 import { createMineidClient } from './client.js';
 import { decryptArchiveBuffer } from './decrypt.js';
 import { formatPrice, formatSize, formatMinecraftVersion } from './format.js';
@@ -62,10 +56,6 @@ function normalizeDownloadArgs(idOrOptions, maybeOptions) {
   return { ...(idOrOptions || {}) };
 }
 
-/**
- * Ambil metadata dari MineID DLC API lalu unduh paket siap import (.mcpack / .mcworld / .mcaddon).
- * Mendukung `downloadDlc('UUID-DLC', opts?)` maupun `downloadDlc({ id, variant, headers, onProgress })`.
- */
 export async function downloadDlc(idOrOptions, maybeOptions) {
   const { id, variant, headers = {}, onProgress } = normalizeDownloadArgs(idOrOptions, maybeOptions);
   if (!id || typeof id !== 'string') {
@@ -95,9 +85,6 @@ export async function downloadDlc(idOrOptions, maybeOptions) {
   return { buffer, fileName, ext };
 }
 
-/**
- * Cari DLC berdasarkan kata kunci lalu langsung unduh hasil pertama.
- */
 export async function searchAndDownload(query, options = {}) {
   const { variant, headers = {}, onProgress, ...searchOpts } = options || {};
   const cleanQuery = String(query || '').trim();

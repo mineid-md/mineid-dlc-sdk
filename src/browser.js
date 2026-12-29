@@ -1,10 +1,3 @@
-/**
- * mineid-dlc-sdk/browser (Web / Browser JS)
- *
- * Client & helper unduhan untuk lingkungan Browser.
- * Membutuhkan peer dependency opsional: `jszip` (pass `JSZip` via argumen).
- */
-
 import { createMineidClient } from './client.js';
 import { formatPrice, formatSize, formatMinecraftVersion } from './format.js';
 
@@ -108,10 +101,6 @@ function normalizeDownloadArgs(idOrOptions, maybeOptions) {
   return { ...(idOrOptions || {}) };
 }
 
-/**
- * Unduh DLC di browser, mengembalikan `{ blob, fileName, ext }`.
- * Mendukung `downloadDlcBrowser('UUID-DLC', { JSZip, ... })` maupun `downloadDlcBrowser({ id, JSZip, ... })`.
- */
 export async function downloadDlcBrowser(idOrOptions, maybeOptions) {
   const { id, variant, headers = {}, onProgress, JSZip } = normalizeDownloadArgs(idOrOptions, maybeOptions);
   if (!id || typeof id !== 'string') {
@@ -160,7 +149,6 @@ export async function downloadDlcBrowser(idOrOptions, maybeOptions) {
             break;
           }
         } catch {
-          // coba kandidat berikutnya
         }
       }
     }
@@ -182,9 +170,6 @@ export async function downloadDlcBrowser(idOrOptions, maybeOptions) {
   return { blob, fileName: `${safeTitle}.${ext}`, ext };
 }
 
-/**
- * Cari DLC berdasarkan kata kunci lalu langsung unduh hasil pertama di browser.
- */
 export async function searchAndDownloadBrowser(query, options = {}) {
   const { variant, headers = {}, onProgress, JSZip, ...searchOpts } = options || {};
   const cleanQuery = String(query || '').trim();

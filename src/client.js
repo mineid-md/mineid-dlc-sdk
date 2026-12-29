@@ -1,7 +1,3 @@
-/**
- * Shared HTTP API client untuk MineID DLC API (Node.js & Browser).
- */
-
 const BASE_URL = 'https://api.mineid.my.id';
 
 function buildSearchParams(query = '', options = {}) {
@@ -57,7 +53,6 @@ export function createMineidClient({ headers = {}, timeoutMs = 20_000 } = {}) {
   }
 
   return {
-    /** Ambil daftar beranda/kurasi DLC Marketplace. */
     discover(options = {}) {
       return requestJson('/discover', {
         lang: options.lang,
@@ -66,34 +61,28 @@ export function createMineidClient({ headers = {}, timeoutMs = 20_000 } = {}) {
       });
     },
 
-    /** Cari DLC di katalog Marketplace dengan dukungan filter lengkap. */
     searchDlc(query = '', options = {}) {
       return requestJson('/search', buildSearchParams(query, options));
     },
 
-    /** Jelajahi katalog DLC dengan filter & pengurutan lengkap. */
     catalog(options = {}) {
       return requestJson('/catalog', buildSearchParams(options.q || '', options));
     },
 
-    /** Ambil daftar kategori, urutan, harga, ketersediaan, dan langganan resmi. */
     getFilters() {
       return requestJson('/filters');
     },
 
-    /** Ambil statistik katalog DLC. */
     getStats() {
       return requestJson('/stats');
     },
 
-    /** Ambil detail lengkap 1 DLC. */
     getDlcDetail(id, options = {}) {
       return requestJson(`/detail/${encodeURIComponent(id)}`, {
         lang: options.lang,
       });
     },
 
-    /** Ambil daftar DLC yang serupa dengan 1 DLC. */
     getSimilarDlc(id, options = {}) {
       return requestJson(`/recommendations/similar/${encodeURIComponent(id)}`, {
         lang: options.lang,
@@ -101,12 +90,10 @@ export function createMineidClient({ headers = {}, timeoutMs = 20_000 } = {}) {
       });
     },
 
-    /** Ambil informasi unduhan untuk 1 DLC. */
     getDownloadInfo(id) {
       return requestJson(`/download/${encodeURIComponent(id)}`);
     },
 
-    /** Ambil spesifikasi unduhan langsung untuk 1 DLC. */
     async getDirectSpec(id, options = {}) {
       const json = await requestJson(`/direct/${encodeURIComponent(id)}`, {
         variant: options.variant,
@@ -114,7 +101,6 @@ export function createMineidClient({ headers = {}, timeoutMs = 20_000 } = {}) {
       return json.data || json;
     },
 
-    /** Ambil daftar kreator DLC (setiap item menyertakan `filterId`, `filterName`, dan `bannerUrl`). */
     listCreators(options = {}) {
       return requestJson('/creators', {
         q: options.q,
@@ -124,12 +110,10 @@ export function createMineidClient({ headers = {}, timeoutMs = 20_000 } = {}) {
       });
     },
 
-    /** Ambil detail & statistik 1 kreator DLC (termasuk `bannerUrl`). */
     getCreatorDetail(idOrName) {
       return requestJson(`/creators/${encodeURIComponent(idOrName)}`);
     },
 
-    /** Ambil daftar DLC milik 1 kreator (termasuk profil kreator & `bannerUrl`). */
     getCreatorItems(idOrName, options = {}) {
       return requestJson(`/creators/${encodeURIComponent(idOrName)}/items`, {
         q: options.q,
@@ -145,7 +129,6 @@ export function createMineidClient({ headers = {}, timeoutMs = 20_000 } = {}) {
       });
     },
 
-    /** Bangun URL thumbnail/banner yang sudah di-resize lewat proxy gambar MineID. */
     getImageUrl(remoteUrl, { w = 640, q = 82 } = {}) {
       const url = new URL(`${base}/img`);
       url.searchParams.set('u', String(remoteUrl || ''));
