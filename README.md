@@ -226,6 +226,32 @@ Opsi:
 
 Mengembalikan `{ blob, fileName, ext }`. Jika DLC belum tersedia, fungsi akan melempar error `"DLC ini belum tersedia untuk diunduh."`.
 
+## Pilihan Bahasa (`lang`)
+
+Opsi `lang` tersedia pada `discover`, `searchDlc`, `catalog`, `getDlcDetail`, `getSimilarDlc`, dan `getCreatorItems`.
+
+Format yang didukung: kode 2 huruf (mis. `'id'`, `'en'`) atau locale lengkap (mis. `'id-ID'`, `'en-US'`).
+
+Contoh:
+
+```js
+import { searchDlc, getDlcDetail } from 'mineid-dlc-sdk'
+
+const { data } = await searchDlc('Actions & Stuff', { lang: 'id-ID' })
+const { data: detail } = await getDlcDetail(data[0].id, { lang: 'id-ID' })
+
+console.log(detail.title)
+console.log(detail.description)
+
+// Semua terjemahan yang tersedia
+console.log(Object.keys(detail.titleMap))
+console.log(detail.titleMap['ja-JP'])
+console.log(detail.descriptionMap['en-US'])
+```
+
+Kode bahasa umum yang tersedia:
+`id-ID`, `en-US`, `en-GB`, `ja-JP`, `ko-KR`, `zh-CN`, `zh-TW`, `es-ES`, `es-MX`, `pt-BR`, `pt-PT`, `fr-FR`, `fr-CA`, `de-DE`, `it-IT`, `ru-RU`, `uk-UA`, `tr-TR`, `nl-NL`, `pl-PL`, `sv-SE`, `nb-NO`, `da-DK`, `fi-FI`, `cs-CZ`, `sk-SK`, `hu-HU`, `el-GR`, `bg-BG`.
+
 ## TypeScript
 
 File deklarasi tipe (`types/index.d.ts` & `types/browser.d.ts`) sudah disertakan langsung untuk autocomplete dan type checking.
