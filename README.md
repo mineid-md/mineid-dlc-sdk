@@ -5,7 +5,7 @@ JavaScript & TypeScript SDK untuk **MineID DLC API** — mendukung **Node.js** (
 ## Instalasi
 
 ```bash
-npm install github:mineid-md/mineid-dlc-sdk#v1.1.1
+npm install github:mineid-md/mineid-dlc-sdk#v1.1.2
 ```
 
 Atau selalu ikuti versi terbaru di branch `main`:
@@ -17,7 +17,7 @@ npm install github:mineid-md/mineid-dlc-sdk
 Untuk penggunaan di **Browser**, pasang juga `jszip`:
 
 ```bash
-npm install github:mineid-md/mineid-dlc-sdk#v1.1.1 jszip
+npm install github:mineid-md/mineid-dlc-sdk#v1.1.2 jszip
 ```
 
 ## Penggunaan Singkat

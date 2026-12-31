@@ -119,7 +119,26 @@ export async function downloadDlcBrowser(idOrOptions, maybeOptions) {
   if (!dlRes.ok) throw new Error(`Gagal mengunduh file (HTTP ${dlRes.status}).`);
   const arrBuf = await readArrayBufferWithProgress(dlRes, onProgress);
 
-  const inZip = await JSZip.loadAsync(arrBuf);
+  let inZip = await JSZip.loadAsync(arrBuf);
+  for (let depth = 0; depth < 3; depth++) {
+    const allFiles = Object.keys(inZip.files).filter((n) => !inZip.files[n].dir && !n.startsWith('__MACOSX/'));
+    const hasMarker = allFiles.some((n) => {
+      const b = n.replace(/\\/g, '/').split('/').pop().toLowerCase();
+      return b === 'manifest.json' || b === 'contents.json' || b === 'level.dat';
+    });
+    if (hasMarker) break;
+    const innerZips = allFiles.filter((n) => /\.zip$/i.test(n));
+    if (innerZips.length === 0) break;
+    const preferred =
+      innerZips.find((n) => /(?:pack|world|template|behavior|resource)\d*\.zip$/i.test(n)) ||
+      innerZips[0];
+    try {
+      const innerBuf = await inZip.files[preferred].async('arraybuffer');
+      inZip = await JSZip.loadAsync(innerBuf);
+    } catch {
+      break;
+    }
+  }
   const outZip = new JSZip();
 
   const names = Object.keys(inZip.files).filter((n) => !inZip.files[n].dir);

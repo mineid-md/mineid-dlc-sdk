@@ -1,6 +1,6 @@
 {
   "name": "mineid-dlc-sdk",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "JavaScript SDK untuk MineID DLC API (Node.js & Browser).",
   "type": "module",
   "main": "./src/index.js",

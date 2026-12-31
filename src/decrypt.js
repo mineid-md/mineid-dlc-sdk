@@ -154,8 +154,31 @@ function tryDecryptContentsJson(rawContents, candidateKeys) {
   return null;
 }
 
+function unwrapInnerZipIfNeeded(zipBuffer) {
+  let current = new AdmZip(Buffer.isBuffer(zipBuffer) ? zipBuffer : Buffer.from(zipBuffer));
+  for (let depth = 0; depth < 3; depth++) {
+    const entries = current.getEntries().filter((e) => !e.isDirectory && !e.entryName.startsWith('__MACOSX/'));
+    const hasPackMarker = entries.some((e) => {
+      const base = e.entryName.replace(/\\/g, '/').split('/').pop().toLowerCase();
+      return base === 'manifest.json' || base === 'contents.json' || base === 'level.dat';
+    });
+    if (hasPackMarker) return current;
+    const innerZips = entries.filter((e) => /\.zip$/i.test(e.entryName));
+    if (innerZips.length === 0) return current;
+    const preferred =
+      innerZips.find((e) => /(?:pack|world|template|behavior|resource)\d*\.zip$/i.test(e.entryName)) ||
+      innerZips[0];
+    try {
+      current = new AdmZip(preferred.getData());
+    } catch {
+      return current;
+    }
+  }
+  return current;
+}
+
 export function decryptArchiveBuffer(zipBuffer, { title = 'MineID_DLC', packType = 'DLC', keys = [], defaultSkinKey = '' } = {}) {
-  const inZip = new AdmZip(Buffer.isBuffer(zipBuffer) ? zipBuffer : Buffer.from(zipBuffer));
+  const inZip = unwrapInnerZipIfNeeded(zipBuffer);
   const outZip = new AdmZip();
   const entries = inZip.getEntries().filter((e) => !e.isDirectory);
 
