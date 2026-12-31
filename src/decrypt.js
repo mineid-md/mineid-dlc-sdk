@@ -116,6 +116,7 @@ function decryptDbBuffer(relName, data, candidateKeys) {
       const plain = decryptSplitCfb8(payload, key);
       if (isValidDbPlain(base, plain)) return plain;
     } catch {
+      continue;
     }
   }
   return data;
@@ -130,10 +131,10 @@ function sanitizeFileName(raw) {
   return clean || 'MineID_DLC';
 }
 
-function detectExtension(packType, hasLevelDat, moduleTypes) {
+function detectExtension(packType, hasLevelDat, moduleTypes, isMultiPack = false) {
   const pt = String(packType || '').toLowerCase();
   if (hasLevelDat || pt.includes('world')) return 'mcworld';
-  if (moduleTypes.size > 1 || pt.includes('addon') || pt.includes('mashup')) return 'mcaddon';
+  if (isMultiPack || moduleTypes.size > 1 || pt.includes('addon') || pt.includes('mashup')) return 'mcaddon';
   return 'mcpack';
 }
 
@@ -149,105 +150,120 @@ function tryDecryptContentsJson(rawContents, candidateKeys) {
         return { parsed, key };
       }
     } catch {
+      continue;
     }
   }
   return null;
 }
 
-function unwrapInnerZipIfNeeded(zipBuffer) {
-  let current = new AdmZip(Buffer.isBuffer(zipBuffer) ? zipBuffer : Buffer.from(zipBuffer));
-  for (let depth = 0; depth < 3; depth++) {
-    const entries = current.getEntries().filter((e) => !e.isDirectory && !e.entryName.startsWith('__MACOSX/'));
-    const hasPackMarker = entries.some((e) => {
-      const base = e.entryName.replace(/\\/g, '/').split('/').pop().toLowerCase();
-      return base === 'manifest.json' || base === 'contents.json' || base === 'level.dat';
-    });
-    if (hasPackMarker) return current;
-    const innerZips = entries.filter((e) => /\.zip$/i.test(e.entryName));
-    if (innerZips.length === 0) return current;
-    const preferred =
-      innerZips.find((e) => /(?:pack|world|template|behavior|resource)\d*\.zip$/i.test(e.entryName)) ||
-      innerZips[0];
-    try {
-      current = new AdmZip(preferred.getData());
-    } catch {
-      return current;
-    }
-  }
-  return current;
+function normalizePath(name) {
+  return String(name || '').replace(/\\/g, '/').replace(/^\/+/, '');
 }
 
-export function decryptArchiveBuffer(zipBuffer, { title = 'MineID_DLC', packType = 'DLC', keys = [], defaultSkinKey = '' } = {}) {
-  const inZip = unwrapInnerZipIfNeeded(zipBuffer);
+function dirnamePrefix(normPath) {
+  const idx = normPath.lastIndexOf('/');
+  return idx >= 0 ? normPath.slice(0, idx + 1) : '';
+}
+
+function readManifestInfo(entry) {
+  if (!entry) return { uuid: '', moduleTypes: new Set() };
+  try {
+    const mJson = JSON.parse(entry.getData().toString('utf8'));
+    const uuid = String(mJson?.header?.uuid || mJson?.uuid || '').toLowerCase();
+    const moduleTypes = new Set();
+    for (const mod of mJson?.modules || []) {
+      if (mod?.type) moduleTypes.add(String(mod.type).toLowerCase());
+    }
+    return { uuid, moduleTypes };
+  } catch {
+    return { uuid: '', moduleTypes: new Set() };
+  }
+}
+
+function decryptSinglePackZip(inZip, { packType = 'DLC', keys = [], defaultSkinKey = '' } = {}) {
   const outZip = new AdmZip();
-  const entries = inZip.getEntries().filter((e) => !e.isDirectory);
+  const entries = inZip.getEntries().filter((e) => !e.isDirectory && !normalizePath(e.entryName).startsWith('__MACOSX/'));
+  const byPath = new Map(entries.map((e) => [normalizePath(e.entryName), e]));
 
-  const normalize = (n) => n.replace(/\\/g, '/').replace(/^\/+/, '');
-  const byPath = new Map(entries.map((e) => [normalize(e.entryName), e]));
+  const hasLevelDat = entries.some((e) => normalizePath(e.entryName).split('/').pop().toLowerCase() === 'level.dat');
+  const allModuleTypes = new Set();
+  const manifestByPrefix = new Map();
 
-  const manifestEntry = entries.find((e) => normalize(e.entryName).split('/').pop().toLowerCase() === 'manifest.json');
-  const contentsEntry = entries.find((e) => normalize(e.entryName).split('/').pop().toLowerCase() === 'contents.json');
-  const hasLevelDat = entries.some((e) => normalize(e.entryName).split('/').pop().toLowerCase() === 'level.dat');
-
-  let manifestUuid = '';
-  const moduleTypes = new Set();
-  if (manifestEntry) {
-    try {
-      const mJson = JSON.parse(manifestEntry.getData().toString('utf8'));
-      manifestUuid = String(mJson?.header?.uuid || mJson?.uuid || '').toLowerCase();
-      for (const mod of mJson?.modules || []) {
-        if (mod?.type) moduleTypes.add(String(mod.type).toLowerCase());
-      }
-    } catch {
+  for (const [normName, entry] of byPath.entries()) {
+    const base = normName.split('/').pop().toLowerCase();
+    if (base === 'manifest.json') {
+      const info = readManifestInfo(entry);
+      manifestByPrefix.set(dirnamePrefix(normName), info);
+      for (const mt of info.moduleTypes) allModuleTypes.add(mt);
     }
   }
 
-  const isSkinOrPersona =
-    moduleTypes.has('skin_pack') ||
-    /skin|persona/i.test(String(packType || ''));
+  const isSkinOrPersona = allModuleTypes.has('skin_pack') || /skin|persona/i.test(String(packType || ''));
+  const contentsEntries = [...byPath.entries()].filter(
+    ([normName]) => normName.split('/').pop().toLowerCase() === 'contents.json',
+  );
 
-  const contentsRaw = contentsEntry ? contentsEntry.getData() : null;
-  const contentsUuid = contentsRaw ? readContentsHeaderPackUuid(contentsRaw) : '';
-  const candidateKeys = buildCandidateKeys({
-    manifestUuid,
-    contentsUuid,
+  // Decrypt every contents.json scope (root AND nested behavior_packs/*/ resource_packs/*/)
+  const scopeKeyMaps = [];
+  const globalMatchedKeys = [];
+  for (const [contentsPath, contentsEntry] of contentsEntries) {
+    const prefix = dirnamePrefix(contentsPath);
+    const contentsRaw = contentsEntry.getData();
+    const contentsUuid = readContentsHeaderPackUuid(contentsRaw);
+    const manifestInfo = manifestByPrefix.get(prefix) || { uuid: '', moduleTypes: new Set() };
+    const candidateKeys = buildCandidateKeys({
+      manifestUuid: manifestInfo.uuid,
+      contentsUuid,
+      isSkinOrPersona: isSkinOrPersona || manifestInfo.moduleTypes.has('skin_pack'),
+      serverKeys: keys,
+      defaultSkinKey,
+    });
+    const dec = tryDecryptContentsJson(contentsRaw, candidateKeys);
+    if (dec) {
+      if (!globalMatchedKeys.includes(dec.key)) globalMatchedKeys.push(dec.key);
+      const pathMap = new Map();
+      for (const item of dec.parsed.content) {
+        if (item?.path && item?.key) {
+          pathMap.set(normalizePath(item.path).toLowerCase(), String(item.key));
+        }
+      }
+      scopeKeyMaps.push({ prefix, pathMap, matchedKey: dec.key, candidateKeys });
+    }
+  }
+
+  // Sort longest prefix first so nested sub-pack keys take priority over root
+  scopeKeyMaps.sort((a, b) => b.prefix.length - a.prefix.length);
+
+  const fallbackCandidateKeys = buildCandidateKeys({
+    manifestUuid: manifestByPrefix.get('')?.uuid || '',
+    contentsUuid: '',
     isSkinOrPersona,
     serverKeys: keys,
     defaultSkinKey,
   });
-
-  const pathToKey = new Map();
-  let matchedKey = null;
-  if (contentsRaw) {
-    const dec = tryDecryptContentsJson(contentsRaw, candidateKeys);
-    if (dec) {
-      matchedKey = dec.key;
-      for (const item of dec.parsed.content) {
-        if (item?.path && item?.key) {
-          pathToKey.set(normalize(item.path).toLowerCase(), String(item.key));
-        }
-      }
-    }
-  }
-
-  const basePrefix = manifestEntry
-    ? normalize(manifestEntry.entryName).slice(0, -'manifest.json'.length)
-    : '';
+  const dbCandidateKeys = [...new Set([...globalMatchedKeys, ...fallbackCandidateKeys])];
 
   for (const [normName, entry] of byPath.entries()) {
-    if (normName.startsWith('__MACOSX/')) continue;
-    const rel = basePrefix && normName.startsWith(basePrefix) ? normName.slice(basePrefix.length) : normName;
-    const baseName = rel.split('/').pop();
+    const baseName = normName.split('/').pop();
     if (/^contents\.json$/i.test(baseName) || /^signatures\.json$/i.test(baseName)) continue;
 
     let data = entry.getData();
-    const fileKey = pathToKey.get(rel.toLowerCase()) || pathToKey.get(normName.toLowerCase()) || null;
+    let fileKey = null;
+    for (const scope of scopeKeyMaps) {
+      if (scope.prefix && !normName.startsWith(scope.prefix)) continue;
+      const rel = scope.prefix ? normName.slice(scope.prefix.length) : normName;
+      const found = scope.pathMap.get(rel.toLowerCase()) || scope.pathMap.get(normName.toLowerCase());
+      if (found) {
+        fileKey = found;
+        break;
+      }
+    }
     if (fileKey) {
       data = decryptSplitCfb8(data, fileKey);
     }
 
-    if (hasLevelDat && /(^|\/)db\//i.test(rel)) {
-      data = decryptDbBuffer(rel, data, matchedKey ? [matchedKey, ...candidateKeys] : candidateKeys);
+    if (hasLevelDat && /(^|\/)db\//i.test(normName)) {
+      data = decryptDbBuffer(normName, data, dbCandidateKeys);
     }
     if (hasLevelDat && baseName.toLowerCase() === 'level.dat') {
       data = patchLevelDat(data);
@@ -262,12 +278,76 @@ export function decryptArchiveBuffer(zipBuffer, { title = 'MineID_DLC', packType
     outZip.addFile(normName, data);
   }
 
-  const ext = detectExtension(packType, hasLevelDat, moduleTypes);
-  const fileName = `${sanitizeFileName(title)}.${ext}`;
   return {
     buffer: outZip.toBuffer(),
+    hasLevelDat,
+    moduleTypes: allModuleTypes,
+    matchedKey: globalMatchedKeys[0] || null,
+  };
+}
+
+function collectInnerPackZips(zipBuffer) {
+  const outer = new AdmZip(Buffer.isBuffer(zipBuffer) ? zipBuffer : Buffer.from(zipBuffer));
+  const entries = outer.getEntries().filter((e) => !e.isDirectory && !normalizePath(e.entryName).startsWith('__MACOSX/'));
+  const hasPackMarker = entries.some((e) => {
+    const base = normalizePath(e.entryName).split('/').pop().toLowerCase();
+    return base === 'manifest.json' || base === 'contents.json' || base === 'level.dat';
+  });
+  if (hasPackMarker) return [{ name: '', zip: outer }];
+
+  const innerZips = entries.filter((e) => /\.zip$/i.test(e.entryName));
+  if (innerZips.length === 0) return [{ name: '', zip: outer }];
+
+  const out = [];
+  for (const e of innerZips) {
+    try {
+      const inner = new AdmZip(e.getData());
+      const baseName = normalizePath(e.entryName).split('/').pop().replace(/\.zip$/i, '');
+      out.push({ name: baseName || `pack${out.length}`, zip: inner });
+    } catch {
+      continue;
+    }
+  }
+  return out.length ? out : [{ name: '', zip: outer }];
+}
+
+export function decryptArchiveBuffer(zipBuffer, { title = 'MineID_DLC', packType = 'DLC', keys = [], defaultSkinKey = '' } = {}) {
+  const innerPacks = collectInnerPackZips(zipBuffer);
+
+  if (innerPacks.length === 1) {
+    const single = decryptSinglePackZip(innerPacks[0].zip, { packType, keys, defaultSkinKey });
+    const ext = detectExtension(packType, single.hasLevelDat, single.moduleTypes, false);
+    const fileName = `${sanitizeFileName(title)}.${ext}`;
+    return {
+      buffer: single.buffer,
+      fileName,
+      ext,
+      matchedKey: single.matchedKey,
+    };
+  }
+
+  // Multi-pack container (e.g. Add-On with behavior + resource pack zips)
+  const addonZip = new AdmZip();
+  const combinedModules = new Set();
+  let anyLevelDat = false;
+  let firstMatchedKey = null;
+
+  for (let i = 0; i < innerPacks.length; i++) {
+    const { name, zip } = innerPacks[i];
+    const dec = decryptSinglePackZip(zip, { packType, keys, defaultSkinKey });
+    if (dec.hasLevelDat) anyLevelDat = true;
+    for (const mt of dec.moduleTypes) combinedModules.add(mt);
+    if (!firstMatchedKey && dec.matchedKey) firstMatchedKey = dec.matchedKey;
+    const packEntryName = `${sanitizeFileName(name || `pack${i}`)}.mcpack`;
+    addonZip.addFile(packEntryName, dec.buffer);
+  }
+
+  const ext = detectExtension(packType, anyLevelDat, combinedModules, true);
+  const fileName = `${sanitizeFileName(title)}.${ext}`;
+  return {
+    buffer: addonZip.toBuffer(),
     fileName,
     ext,
-    matchedKey,
+    matchedKey: firstMatchedKey,
   };
 }
